@@ -1,0 +1,23 @@
+[Unit]
+Description=Ideaton boti
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+User=ideaton
+WorkingDirectory=/opt/ideaton/app
+EnvironmentFile=/etc/ideaton.env
+ExecStart=/usr/local/bin/node server/index.ts
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+MemoryMax=600M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/ideaton/data
+
+[Install]
+WantedBy=multi-user.target

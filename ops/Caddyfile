@@ -1,0 +1,9 @@
+{$DOMEN} {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3200
+}
+
+# Eski manzil: avval yuborilgan tugmalar yangi domenga o'tadi
+98-82-19-47.sslip.io {
+	redir https://{$DOMEN}{uri}
+}

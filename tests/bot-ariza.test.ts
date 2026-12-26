@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { A, LONG, contact, db, dir, doc, entry, last, register, say, sent, settle, stage, tap } from './tg.ts';
+
+test("ro'yxatdan o'tish: xato javoblar qabul qilinmaydi", async () => {
+  assert.match(last(await say(10, '/start')), /Tilni tanlang/);
+  assert.match(last(await tap(10, 'lang:ru')), /Идеатон/);
+  await tap(10, 'lang:uz');
+  assert.match(last(await tap(10, 'reg:chat')), /Familiya va ismingizni/);
+  assert.match(last(await say(10, 'Aziz')), /kamida ikki so'z/);
+  assert.match(last(await say(10, "G'ulomov Aziz")), /Fakultetingizni/);
+  assert.match(last(await say(10, 'Boshqa')), /Tugmalardan/);
+  await tap(10, 'pick:faculty:0');
+  assert.equal((await tap(10, 'pick:faculty:1')).length, 0, 'eski tugma ishlamaydi');
+  assert.match(last(await tap(10, 'pick:direction:other')), /to'liq yozing/);
+  assert.match(last(await say(10, 'Soliq ishi')), /Guruhingiz/);
+  await say(10, '211-22'); await tap(10, 'course:3');
+  assert.match(last(await contact(10, 99)), /O'zingizning raqamingizni/);
+  assert.match((await contact(10))[0].text, /G'ulomov Aziz[\s\S]*Iqtisodiyot[\s\S]*Soliq ishi[\s\S]*211-22[\s\S]*3[\s\S]*\+998901234567/);
+  const d = await tap(10, 'reg:ok');
+  assert.match(d[0].text, /Ro'yxatdan o'tdingiz/); assert.match(last(d), /Loyihangiz nomi/);
+});
+test("g'oya: to'liq oqim, tahrirlash va adminga xabar", async () => {
+  assert.match(last(await say(10, 'ab')), /3 dan 80/);
+  assert.match(last(await say(10, 'Navbat <b>')), /qaysi sohaga/);
+  await tap(10, 'ef:it');
+  assert.match(last(await say(10, 'qisqa')), /30 dan 1000/);
+  await say(10, LONG); await say(10, LONG); await say(10, 'Yotoqxona talabalari');
+  assert.match(last(await say(10, 'Aliyev')), /Har qatorda/);
+  await say(10, 'Aliyev Vali\nKarimova Lola');
+  assert.match(last(await doc(10, 'x', 'virus.exe')), /PPTX yoki PDF/);
+  assert.match(last(await doc(10, 'bad', 'soxta.pdf')), /PPTX yoki PDF/);
+  assert.match(last(await doc(10, 'deck', 'katta.pdf', 30 << 20)), /juda katta/);
+  assert.match(last(await doc(10, 'deck', 'taqdimot.pdf')), /Figma/);
+  assert.match(last(await say(10, 'havola emas')), /https/);
+  const c = last(await say(10, 'navbat.uz/app'));
+  assert.match(c, /Navbat &lt;b&gt;[\s\S]*Aliyev Vali, Karimova Lola[\s\S]*https:\/\/navbat\.uz\/app/); assert.match(c, /hali yuborilmagan/);
+  assert.equal((await entry(10)).status, 'draft');
+  assert.match(last(await tap(10, 'e:submit')), /qabul qilindi[\s\S]*IDEA-1001/);
+  assert.ok(sent.some((x) => x.chat_id === 500 && /Navbat &lt;b&gt;/.test(x.text)));
+  assert.ok(existsSync(join(dir, (await entry(10)).deck_path)));
+  await tap(10, 'ed:title');
+  assert.match(last(await say(10, 'Navbatchi')), /Navbatchi[\s\S]*Yuborilgan, raqami IDEA-1001/);
+});
+test('savol-javob va admin huquqi', async () => {
+  await say(10, '✉️ Savol berish'); await say(10, 'Final qachon?');
+  assert.ok(sent.some((x) => x.chat_id === 500 && /Final qachon/.test(x.text)));
+  const q = (await db.one('SELECT id FROM questions')).id;
+  assert.equal((await tap(10, `a:qr:${q}`)).length, 0, 'talaba admin tugmasini ishlata olmaydi');
+  assert.equal((await tap(10, 'a:web')).length, 0);
+  await tap(500, `a:qr:${q}`); await say(500, 'Yanvar oxirida.');
+  assert.ok(sent.some((x) => x.chat_id === 10 && /Yanvar oxirida/.test(x.text)));
+});
+test('eslatma faqat yubormaganlarga va bir marta boradi', async () => {
+  await register(20, 'Karimova Lola', 1);
+  sent.length = 0; await A.tick(stage.closeAt() - 2 * 3600_000); await settle();
+  assert.deepEqual(sent.map((x) => x.chat_id), [20]); assert.match(sent[0].text, /2 soat/);
+  sent.length = 0; await A.tick(stage.closeAt() - 2 * 3600_000 + 60_000); await settle();
+  assert.equal(sent.length, 0);
+});
